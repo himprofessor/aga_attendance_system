@@ -11,6 +11,13 @@ export function useFaceCamera() {
 
   async function start() {
     error.value = ''
+    // Browsers only expose the camera API on secure origins (localhost or HTTPS).
+    if (!navigator.mediaDevices?.getUserMedia) {
+      error.value =
+        'Camera is blocked on insecure origins - open the app at http://localhost:3000 (or over HTTPS) and try again'
+      active.value = false
+      return
+    }
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },

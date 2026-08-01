@@ -12,3 +12,8 @@ uploads/
 .idea/
 coverage/
 .turbo/
+.nuxt/
+.output/
+.venv/
+__pycache__/
+*.pyc

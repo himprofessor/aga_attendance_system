@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 
 const CLASS_WITH_COUNTS = {
@@ -10,10 +10,43 @@ const CLASS_WITH_COUNTS = {
 
 export type ClassWithCounts = Prisma.ClassGetPayload<typeof CLASS_WITH_COUNTS>;
 
+const CLASS_STUDENT_FIELDS = {
+  id: true,
+  username: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  gender: true,
+  status: true,
+  createdAt: true,
+  // Drives the "face registered" column: a student with zero embeddings can
+  // never be matched by a scan, so the roster surfaces it before class starts.
+  _count: { select: { faceEmbeddings: true } },
+} satisfies Prisma.UserSelect;
+
+export type ClassStudent = Prisma.UserGetPayload<{ select: typeof CLASS_STUDENT_FIELDS }>;
+
+const ATTENDANCE_HISTORY_INCLUDE = {
+  student: { select: { id: true, username: true, firstName: true, lastName: true } },
+  course: { select: { id: true, name: true } },
+} satisfies Prisma.AttendanceRecordInclude;
+
+export type ClassAttendanceRecord = Prisma.AttendanceRecordGetPayload<{
+  include: typeof ATTENDANCE_HISTORY_INCLUDE;
+}>;
+
 interface FindManyParams {
   skip: number;
   take: number;
   search?: string;
+}
+
+interface AttendanceHistoryParams {
+  classId: string;
+  skip: number;
+  take: number;
+  from?: Date;
+  to?: Date;
 }
 
 @Injectable()
@@ -45,6 +78,40 @@ export class ClassesRepository {
 
   findByName(name: string) {
     return this.prisma.class.findUnique({ where: { name } });
+  }
+
+  /** Roster for the class detail page. Unpaginated: a class is one teaching group. */
+  findStudents(classId: string): Promise<ClassStudent[]> {
+    return this.prisma.user.findMany({
+      where: { classId, role: Role.STUDENT },
+      select: CLASS_STUDENT_FIELDS,
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+    });
+  }
+
+  async findAttendanceHistory(
+    params: AttendanceHistoryParams,
+  ): Promise<{ items: ClassAttendanceRecord[]; total: number }> {
+    const where: Prisma.AttendanceRecordWhereInput = {
+      // Records hang off courses, so the class link is one hop away.
+      course: { classId: params.classId },
+      ...(params.from || params.to
+        ? { date: { ...(params.from ? { gte: params.from } : {}), ...(params.to ? { lte: params.to } : {}) } }
+        : {}),
+    };
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.attendanceRecord.findMany({
+        where,
+        skip: params.skip,
+        take: params.take,
+        include: ATTENDANCE_HISTORY_INCLUDE,
+        orderBy: [{ date: 'desc' }, { checkInAt: 'desc' }],
+      }),
+      this.prisma.attendanceRecord.count({ where }),
+    ]);
+
+    return { items, total };
   }
 
   create(data: Prisma.ClassCreateInput): Promise<ClassWithCounts> {

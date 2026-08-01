@@ -72,7 +72,10 @@ export class AttendanceService {
         return { outcome: 'no_face', message: 'No face detected in the captured frame - try again' };
       }
       if (result.reason === 'no_candidates') {
-        return { outcome: 'no_face', message: 'No students with a registered face are enrolled in this course yet' };
+        return {
+          outcome: 'no_face',
+          message: 'None of the students in this class have a registered face photo yet',
+        };
       }
 
       // reason === 'below_threshold': a real face was detected but didn't match anyone on the roster.

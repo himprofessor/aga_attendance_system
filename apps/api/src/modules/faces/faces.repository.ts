@@ -33,6 +33,14 @@ export class FacesRepository {
     return this.prisma.faceEmbedding.findUnique({ where: { id } });
   }
 
+  async findEmbeddingsByStudent(studentId: string): Promise<number[][]> {
+    const rows = await this.prisma.faceEmbedding.findMany({
+      where: { studentId },
+      select: { embedding: true },
+    });
+    return rows.map((row) => row.embedding as number[]);
+  }
+
   delete(id: string) {
     return this.prisma.faceEmbedding.delete({ where: { id } });
   }

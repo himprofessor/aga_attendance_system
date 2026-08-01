@@ -64,6 +64,28 @@ export interface ClassItem {
   _count: { students: number; courses: number }
 }
 
+export interface ClassStudent {
+  id: string
+  username: string
+  email: string
+  firstName: string
+  lastName: string
+  gender: Gender | null
+  status: UserStatus
+  createdAt: string
+  _count: { faceEmbeddings: number }
+}
+
+export interface ClassAttendanceRecord {
+  id: string
+  date: string
+  status: AttendanceStatus
+  checkInAt: string | null
+  checkOutAt: string | null
+  student: { id: string; username: string; firstName: string; lastName: string }
+  course: { id: string; name: string }
+}
+
 export interface CourseItem {
   id: string
   name: string
