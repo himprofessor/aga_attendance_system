@@ -1,0 +1,681 @@
+<title>Face Recognition Attendance System — Final Project</title>
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  :root {
+    --ground: #eef2f8;
+    --surface: #ffffff;
+    --surface-2: #f5f8fd;
+    --ink: #0b1220;
+    --ink-2: #33445f;
+    --muted: #64758f;
+    --rule: #d8e2f0;
+    --accent: #2563eb;
+    --accent-soft: #dbe6fe;
+    --present: #16a34a;
+    --late: #d97706;
+    --absent: #dc2626;
+    --series-a: #2563eb;
+    --series-b: #d97706;
+    --shadow: 0 1px 2px rgba(11, 18, 32, .06), 0 12px 32px rgba(11, 18, 32, .08);
+
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #070d18;
+      --surface: #131c2e;
+      --surface-2: #0f1727;
+      --ink: #e9eefb;
+      --ink-2: #c3cfe6;
+      --muted: #91a2c0;
+      --rule: #24334f;
+      --accent: #3b82f6;
+      --accent-soft: #16294a;
+      --present: #22c55e;
+      --late: #f59e0b;
+      --absent: #ef4444;
+      --series-a: #3b82f6;
+      --series-b: #d97706;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 16px 40px rgba(0, 0, 0, .45);
+    }
+  }
+
+  :root[data-theme="light"] {
+    --ground: #eef2f8; --surface: #ffffff; --surface-2: #f5f8fd;
+    --ink: #0b1220; --ink-2: #33445f; --muted: #64758f; --rule: #d8e2f0;
+    --accent: #2563eb; --accent-soft: #dbe6fe;
+    --present: #16a34a; --late: #d97706; --absent: #dc2626;
+    --series-a: #2563eb; --series-b: #d97706;
+    --shadow: 0 1px 2px rgba(11, 18, 32, .06), 0 12px 32px rgba(11, 18, 32, .08);
+  }
+
+  :root[data-theme="dark"] {
+    --ground: #070d18; --surface: #131c2e; --surface-2: #0f1727;
+    --ink: #e9eefb; --ink-2: #c3cfe6; --muted: #91a2c0; --rule: #24334f;
+    --accent: #3b82f6; --accent-soft: #16294a;
+    --present: #22c55e; --late: #f59e0b; --absent: #ef4444;
+    --series-a: #3b82f6; --series-b: #d97706;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 16px 40px rgba(0, 0, 0, .45);
+  }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .deck {
+    --s: min(calc((100vw - 2.5rem) / 100), calc((100vh - 4.25rem) * 16 / 900));
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--s) * 1.6);
+    padding: calc(var(--s) * 1.2);
+  }
+
+  /* ── Stage: a fixed 16:9 frame, every size derived from --s ── */
+  .stage {
+    position: relative;
+    width: calc(var(--s) * 100);
+    height: calc(var(--s) * 56.25);
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: calc(var(--s) * 0.9);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  /* Corner brackets: the marks a face detector draws around what it has found.
+     Here they frame the slide itself. */
+  .bracket {
+    position: absolute;
+    width: calc(var(--s) * 3.4);
+    height: calc(var(--s) * 3.4);
+    border: calc(var(--s) * 0.22) solid var(--accent);
+    opacity: .55;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .bracket.tl { top: calc(var(--s) * 1.4); left: calc(var(--s) * 1.4); border-right: 0; border-bottom: 0; border-radius: calc(var(--s) * 0.5) 0 0 0; }
+  .bracket.tr { top: calc(var(--s) * 1.4); right: calc(var(--s) * 1.4); border-left: 0; border-bottom: 0; border-radius: 0 calc(var(--s) * 0.5) 0 0; }
+  .bracket.bl { bottom: calc(var(--s) * 1.4); left: calc(var(--s) * 1.4); border-right: 0; border-top: 0; border-radius: 0 0 0 calc(var(--s) * 0.5); }
+  .bracket.br { bottom: calc(var(--s) * 1.4); right: calc(var(--s) * 1.4); border-left: 0; border-top: 0; border-radius: 0 0 calc(var(--s) * 0.5) 0; }
+
+  @keyframes lockon {
+    from { transform: translate(var(--dx), var(--dy)) scale(1.5); opacity: 0; }
+    to   { transform: translate(0, 0) scale(1); opacity: .55; }
+  }
+  .bracket.tl { --dx: calc(var(--s) * -1.6); --dy: calc(var(--s) * -1.6); }
+  .bracket.tr { --dx: calc(var(--s) * 1.6);  --dy: calc(var(--s) * -1.6); }
+  .bracket.bl { --dx: calc(var(--s) * -1.6); --dy: calc(var(--s) * 1.6); }
+  .bracket.br { --dx: calc(var(--s) * 1.6);  --dy: calc(var(--s) * 1.6); }
+  .deck.intro .bracket { animation: lockon .7s cubic-bezier(.2, .8, .3, 1) both; }
+
+  /* ── Slides ── */
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: calc(var(--s) * 6) calc(var(--s) * 7.5);
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(var(--s) * 2);
+  }
+  .slide.is-active { display: flex; animation: rise .32s ease both; }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(calc(var(--s) * 0.8)); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: calc(var(--s) * 1.35);
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0;
+  }
+
+  h1 {
+    font-size: calc(var(--s) * 6.6);
+    line-height: 1.02;
+    letter-spacing: -.035em;
+    font-weight: 800;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  h2 {
+    font-size: calc(var(--s) * 4.4);
+    line-height: 1.08;
+    letter-spacing: -.03em;
+    font-weight: 800;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  .lede {
+    font-size: calc(var(--s) * 2.35);
+    line-height: 1.45;
+    color: var(--ink-2);
+    max-width: 62ch;
+    margin: 0;
+  }
+
+  p, li { font-size: calc(var(--s) * 2.05); line-height: 1.5; color: var(--ink-2); margin: 0; }
+
+  .num { font-variant-numeric: tabular-nums; font-family: var(--mono); }
+
+  /* ── Reusable blocks ── */
+  .cols { display: grid; gap: calc(var(--s) * 2.2); }
+  .cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .cols-2 { grid-template-columns: repeat(2, 1fr); }
+
+  .card {
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+    border-radius: calc(var(--s) * 0.8);
+    padding: calc(var(--s) * 1.9);
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s) * 0.7);
+  }
+  .card h3 {
+    font-size: calc(var(--s) * 2.15);
+    letter-spacing: -.02em;
+    margin: 0;
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .card p { font-size: calc(var(--s) * 1.68); line-height: 1.42; }
+  .card .tag {
+    font-family: var(--mono);
+    font-size: calc(var(--s) * 1.2);
+    color: var(--muted);
+    letter-spacing: .06em;
+  }
+
+  ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--s) * 1.15); }
+  ul.plain li { display: flex; gap: calc(var(--s) * 1.1); align-items: baseline; }
+  ul.plain li::before {
+    content: "";
+    flex: none;
+    width: calc(var(--s) * 0.7);
+    height: calc(var(--s) * 0.7);
+    border-radius: 50%;
+    background: var(--accent);
+    transform: translateY(calc(var(--s) * -0.25));
+  }
+
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--s) * 1.6); }
+  .metric { display: flex; flex-direction: column; gap: calc(var(--s) * 0.3); }
+  .metric b {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: calc(var(--s) * 4.2);
+    font-weight: 700;
+    letter-spacing: -.04em;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .metric span { font-size: calc(var(--s) * 1.5); color: var(--muted); }
+
+  /* Pipeline chain */
+  .chain { display: flex; align-items: stretch; gap: calc(var(--s) * 0.9); }
+  .step {
+    flex: 1;
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+    border-radius: calc(var(--s) * 0.8);
+    padding: calc(var(--s) * 1.5);
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s) * 0.5);
+  }
+  .step .n { font-family: var(--mono); font-size: calc(var(--s) * 1.2); color: var(--accent); letter-spacing: .12em; }
+  .step b { font-size: calc(var(--s) * 1.85); letter-spacing: -.02em; color: var(--ink); }
+  .step span { font-size: calc(var(--s) * 1.45); color: var(--muted); line-height: 1.35; }
+  .arrow { align-self: center; color: var(--muted); font-size: calc(var(--s) * 2); flex: none; }
+
+  /* Status pills — the app's own attendance colours */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--s) * 0.55);
+    border-radius: 999px;
+    padding: calc(var(--s) * 0.35) calc(var(--s) * 1.05);
+    font-family: var(--mono);
+    font-size: calc(var(--s) * 1.35);
+    font-weight: 600;
+    letter-spacing: .06em;
+    border: 1px solid currentColor;
+  }
+  .pill::before { content: ""; width: calc(var(--s) * 0.65); height: calc(var(--s) * 0.65); border-radius: 50%; background: currentColor; }
+  .pill.present { color: var(--present); }
+  .pill.late { color: var(--late); }
+  .pill.absent { color: var(--absent); }
+
+  /* ── Calibration plot: two measured ranges on a shared similarity axis ── */
+  /* Top padding reserves clear space for the threshold label above the first track. */
+  .plot { display: flex; flex-direction: column; gap: calc(var(--s) * 1.1); padding-top: calc(var(--s) * 2.4); }
+  .row { display: grid; grid-template-columns: calc(var(--s) * 20) 1fr; align-items: center; gap: calc(var(--s) * 1.2); }
+  .row .key { display: flex; align-items: center; gap: calc(var(--s) * 0.7); font-size: calc(var(--s) * 1.6); color: var(--ink); }
+  .row .key i { width: calc(var(--s) * 1.1); height: calc(var(--s) * 1.1); border-radius: calc(var(--s) * 0.25); flex: none; font-style: normal; }
+  .track { position: relative; height: calc(var(--s) * 3.1); background: var(--surface-2); border-radius: calc(var(--s) * 0.4); }
+  .range {
+    position: absolute;
+    top: calc(var(--s) * 0.55);
+    height: calc(var(--s) * 2);
+    border-radius: calc(var(--s) * 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 calc(var(--s) * 0.55);
+  }
+  .range .cap {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: calc(var(--s) * 1.25);
+    color: #fff;
+    font-weight: 600;
+  }
+  .thresh { position: absolute; top: calc(var(--s) * -1.3); bottom: calc(var(--s) * -1.3); width: 2px; background: var(--ink); }
+  /* Labelled once, above the plot, so it never collides with the axis ticks. */
+  .thresh.top::after {
+    content: "0.42 threshold";
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    margin-bottom: calc(var(--s) * 0.35);
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-family: var(--mono);
+    font-size: calc(var(--s) * 1.25);
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .axis { position: relative; height: calc(var(--s) * 2); font-family: var(--mono); font-size: calc(var(--s) * 1.2); color: var(--muted); }
+  .axis span { position: absolute; top: 0; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+  .axis span:first-child { transform: none; }
+  .axis span:last-child { transform: translateX(-100%); }
+  .axis-wrap { display: grid; grid-template-columns: calc(var(--s) * 20) 1fr; gap: calc(var(--s) * 1.2); }
+
+  /* ── HUD ── */
+  .hud {
+    width: calc(var(--s) * 100);
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s) * 1.2);
+    font-family: var(--mono);
+    font-size: clamp(11px, calc(var(--s) * 1.3), 15px);
+    color: var(--muted);
+  }
+  .rail { flex: 1; height: 3px; background: var(--rule); border-radius: 2px; overflow: hidden; }
+  .rail > i { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width .3s ease; }
+  .hud button {
+    font: inherit;
+    color: var(--ink-2);
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: .35em .8em;
+    cursor: pointer;
+  }
+  .hud button:hover { border-color: var(--accent); color: var(--accent); }
+  .hud button:focus-visible, .stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .counter { font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+
+  .presenters { font-family: var(--mono); font-size: calc(var(--s) * 1.5); color: var(--muted); letter-spacing: .04em; }
+
+  .kbd { font-family: var(--mono); font-size: calc(var(--s) * 1.35); color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .slide.is-active, .deck.intro .bracket { animation: none; }
+    .rail > i { transition: none; }
+  }
+</style>
+
+<div class="deck intro" id="deck">
+  <div class="stage" id="stage" tabindex="0" aria-label="Presentation slides. Use arrow keys to navigate.">
+    <span class="bracket tl"></span><span class="bracket tr"></span>
+    <span class="bracket bl"></span><span class="bracket br"></span>
+
+    <!-- 1 -->
+    <section class="slide is-active">
+      <p class="eyebrow">AGA Institute · Machine Learning · Final Project</p>
+      <h1>Attendance taken by looking at the camera, not by calling names.</h1>
+      <p class="lede">A face recognition attendance system: students enrol once, the professor runs a live scan, and the register fills itself — auditable, exportable, and correctable.</p>
+      <p class="presenters">Presented by — add your team names here</p>
+    </section>
+
+    <!-- 2 -->
+    <section class="slide">
+      <p class="eyebrow">The problem</p>
+      <h2>Roll call costs time and can be faked.</h2>
+      <div class="cols cols-3">
+        <div class="card">
+          <span class="tag">COST</span>
+          <h3>5 minutes a session</h3>
+          <p>Calling 40 names burns roughly 10 hours of teaching time across one semester.</p>
+        </div>
+        <div class="card">
+          <span class="tag">INTEGRITY</span>
+          <h3>Proxy attendance</h3>
+          <p>A spoken register is trivially gamed — a friend answers for someone who never came.</p>
+        </div>
+        <div class="card">
+          <span class="tag">DATA</span>
+          <h3>Paper can't be queried</h3>
+          <p>Nobody can ask a paper register who is trending toward failing on attendance.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 -->
+    <section class="slide">
+      <p class="eyebrow">What we built</p>
+      <h2>Enrol once. Scan live. Query forever.</h2>
+      <div class="cols cols-3">
+        <div class="card">
+          <span class="tag">STEP 01</span>
+          <h3>Enrol a face</h3>
+          <p>One reference photo per student becomes a 512-number vector. Blurry, distant, or multi-face captures are rejected at enrolment.</p>
+        </div>
+        <div class="card">
+          <span class="tag">STEP 02</span>
+          <h3>Scan the class</h3>
+          <p>The professor opens the camera. Each recognised student is marked present or late, with the match confidence shown.</p>
+        </div>
+        <div class="card">
+          <span class="tag">STEP 03</span>
+          <h3>Report and correct</h3>
+          <p>Filter by class, course, and date; export to Excel. Admins can override any record — every override is logged.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section class="slide">
+      <p class="eyebrow">Live demo</p>
+      <h2>Let's run it.</h2>
+      <ul class="plain">
+        <li><p>The class roster — and who still has <strong>no face registered</strong>.</p></li>
+        <li><p>Enrolling a face, including a capture the system <strong>refuses</strong>.</p></li>
+        <li><p>A live scan marking a student present, with its confidence score.</p></li>
+        <li><p>Scanning the same face twice — no duplicate record.</p></li>
+        <li><p>The report, filtered and exported.</p></li>
+      </ul>
+    </section>
+
+    <!-- 5 -->
+    <section class="slide">
+      <p class="eyebrow">Architecture</p>
+      <h2>Three services, one job each.</h2>
+      <div class="cols cols-3">
+        <div class="card">
+          <span class="tag">NUXT 3 · VUE · TAILWIND</span>
+          <h3>Web app</h3>
+          <p>Dashboard, camera capture, reports. Talks only to the API — never to the AI service.</p>
+        </div>
+        <div class="card">
+          <span class="tag">NESTJS · PRISMA · MYSQL</span>
+          <h3>API</h3>
+          <p>All business rules: auth, roles, attendance status, scheduling, audit. 38 endpoints.</p>
+        </div>
+        <div class="card">
+          <span class="tag">FASTAPI · INSIGHTFACE</span>
+          <h3>AI service</h3>
+          <p>Face maths only. No database, no internet exposure — reachable only from the API with a shared token.</p>
+        </div>
+      </div>
+      <p class="lede">Isolating the model means a face-recognition failure never takes the register down: rosters, reports, and manual marking keep working.</p>
+    </section>
+
+    <!-- 6 -->
+    <section class="slide">
+      <p class="eyebrow">Data model · 10 tables</p>
+      <h2>One constraint does the heavy lifting.</h2>
+      <div class="cols cols-2">
+        <div class="card">
+          <h3>Core entities</h3>
+          <p><span class="num">User</span> (admin · professor · student) → <span class="num">Class</span> → <span class="num">Course</span> → <span class="num">AttendanceRecord</span>, plus <span class="num">FaceEmbedding</span>, <span class="num">UnknownFaceLog</span>, <span class="num">Notification</span>, <span class="num">AuditLog</span>, and two token tables.</p>
+        </div>
+        <div class="card">
+          <h3>The rule that prevents double-marking</h3>
+          <p><span class="num">AttendanceRecord</span> is unique on <span class="num">(student, course, date)</span>. However many times a face is scanned, the database itself guarantees exactly one record per student per class per day.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section class="slide">
+      <p class="eyebrow">Enrolment</p>
+      <h2>We never compare images. We compare vectors.</h2>
+      <p class="lede">A face goes in; 512 numbers come out. Those numbers — an ArcFace embedding from InsightFace's <span class="num">buffalo_s</span> model, running on CPU via ONNX Runtime — are what we store and compare.</p>
+      <div class="metrics">
+        <div class="metric"><b>512</b><span>numbers per face</span></div>
+        <div class="metric"><b>~16 MB</b><span>model size</span></div>
+        <div class="metric"><b>60 px</b><span>minimum face size</span></div>
+        <div class="metric"><b>1</b><span>face per frame (largest wins)</span></div>
+      </div>
+    </section>
+
+    <!-- 8 -->
+    <section class="slide">
+      <p class="eyebrow">The pipeline</p>
+      <h2>What happens in one scan.</h2>
+      <div class="chain">
+        <div class="step"><span class="n">01</span><b>Detect</b><span>Find every face in the frame.</span></div>
+        <span class="arrow">→</span>
+        <div class="step"><span class="n">02</span><b>Select</b><span>Keep the largest face; reject anything under 60 px.</span></div>
+        <span class="arrow">→</span>
+        <div class="step"><span class="n">03</span><b>Embed</b><span>Convert it to a 512-number vector.</span></div>
+        <span class="arrow">→</span>
+        <div class="step"><span class="n">04</span><b>Match</b><span>Cosine similarity against this class's roster only.</span></div>
+      </div>
+      <p class="lede">Comparing against one class instead of the whole school is both faster and more accurate — fewer candidates means fewer chances to confuse two people.</p>
+    </section>
+
+    <!-- 9 -->
+    <section class="slide">
+      <p class="eyebrow">Calibration · 35 scan frames, 6 people, classroom lighting</p>
+      <h2>We measured the threshold instead of guessing it.</h2>
+      <div class="plot">
+        <div class="row">
+          <span class="key"><i style="background: var(--series-b)"></i>Different people</span>
+          <div class="track">
+            <div class="range" style="left: 13.2%; width: 25.3%; background: var(--series-b)">
+              <span class="cap">0.132</span><span class="cap">0.385</span>
+            </div>
+            <div class="thresh top" style="left: 42%"></div>
+          </div>
+        </div>
+        <div class="row">
+          <span class="key"><i style="background: var(--series-a)"></i>Same person</span>
+          <div class="track">
+            <div class="range" style="left: 44.4%; width: 55.6%; background: var(--series-a)">
+              <span class="cap">0.444</span><span class="cap">1.000</span>
+            </div>
+            <div class="thresh" style="left: 42%"></div>
+          </div>
+        </div>
+        <div class="axis-wrap">
+          <span></span>
+          <div class="axis">
+            <span style="left: 0">0.0</span>
+            <span style="left: 25%">0.25</span>
+            <span style="left: 50%">0.50</span>
+            <span style="left: 75%">0.75</span>
+            <span style="left: 100%">1.0</span>
+          </div>
+        </div>
+      </div>
+      <p class="lede">The two ranges never overlap. <span class="num">0.42</span> sits inside the gap — and we bias low on purpose: marking the <em>wrong</em> student present is worse than a rejected scan the professor simply retries.</p>
+    </section>
+
+    <!-- 10 -->
+    <section class="slide">
+      <p class="eyebrow">Attendance rules</p>
+      <h2>The status is decided by the clock, not the operator.</h2>
+      <div class="cols cols-3">
+        <div class="card">
+          <span class="pill present">PRESENT</span>
+          <p>Recognised within the grace period after the class start time (10 minutes by default).</p>
+        </div>
+        <div class="card">
+          <span class="pill late">LATE</span>
+          <p>Recognised after the grace period has expired but before the class ends.</p>
+        </div>
+        <div class="card">
+          <span class="pill absent">ABSENT</span>
+          <p>Never recognised. A scheduler running every minute closes the session at the class end time and marks the remainder.</p>
+        </div>
+      </div>
+      <p class="lede">A face that matches nobody on the roster is saved to an unknown-face log with its image, and admins are notified.</p>
+    </section>
+
+    <!-- 11 -->
+    <section class="slide">
+      <p class="eyebrow">Security &amp; privacy</p>
+      <h2>Biometric data raises the bar.</h2>
+      <ul class="plain">
+        <li><p><strong>Uploads verified by magic bytes</strong>, not the browser's content-type header — that header is attacker-controlled.</p></li>
+        <li><p><strong>Short-lived access tokens</strong> (15 min) with rotating refresh cookies; passwords hashed with bcrypt at 12 rounds.</p></li>
+        <li><p><strong>Role guards plus row-level scoping</strong> — professors see their own courses, students see only themselves.</p></li>
+        <li><p><strong>Every manual override is written to an audit log</strong> with who changed it, from what, to what, and why.</p></li>
+        <li><p><strong>Rate limits</strong> on login and password reset; the AI service is never routed to from outside.</p></li>
+      </ul>
+    </section>
+
+    <!-- 12 -->
+    <section class="slide">
+      <p class="eyebrow">Engineering</p>
+      <h2>Built to be run by someone else.</h2>
+      <div class="metrics">
+        <div class="metric"><b>78</b><span>automated tests</span></div>
+        <div class="metric"><b>38</b><span>API endpoints</span></div>
+        <div class="metric"><b>16</b><span>web pages</span></div>
+        <div class="metric"><b>10</b><span>database tables</span></div>
+      </div>
+      <div class="cols cols-3">
+        <div class="card"><h3>Reproducible</h3><p>Docker Compose for the database; the AI image ships with model weights baked in, so it needs no internet at runtime.</p></div>
+        <div class="card"><h3>Fails loudly</h3><p>The API validates its environment at boot and refuses to start with default secrets in production.</p></div>
+        <div class="card"><h3>Documented</h3><p>Full REST reference and an OpenAPI spec, with live Swagger UI at <span class="num">/api/docs</span>.</p></div>
+      </div>
+    </section>
+
+    <!-- 13 -->
+    <section class="slide">
+      <p class="eyebrow">Honest limits · what we'd build next</p>
+      <h2>What this system cannot do yet.</h2>
+      <div class="cols cols-2">
+        <div class="card">
+          <h3>No liveness detection</h3>
+          <p>A printed photo held to the camera could pass. This is the gap we would close first — a blink or motion challenge.</p>
+        </div>
+        <div class="card">
+          <h3>Tuned on 6 people</h3>
+          <p>The separation between genuine and impostor scores is clean, but a full class would tighten the estimate.</p>
+        </div>
+        <div class="card">
+          <h3>One photo per student</h3>
+          <p>The schema already supports many embeddings per person; multi-angle enrolment is UX we did not build.</p>
+        </div>
+        <div class="card">
+          <h3>CPU-only, small model</h3>
+          <p>Right for one classroom camera. A campus rollout would want GPU inference or the larger <span class="num">buffalo_l</span> model.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 14 -->
+    <section class="slide">
+      <p class="eyebrow">Thank you</p>
+      <h1>Questions?</h1>
+      <p class="lede">A student looks at a camera, a 512-dimension face vector is compared against that class's roster using a threshold we calibrated from measured data, and the attendance register fills itself.</p>
+      <p class="kbd">Demo logins — admin / Admin@12345 · kosoma / Teacher@12345</p>
+    </section>
+  </div>
+
+  <nav class="hud">
+    <button type="button" id="prev" aria-label="Previous slide">← Prev</button>
+    <button type="button" id="next" aria-label="Next slide">Next →</button>
+    <div class="rail" role="progressbar" aria-label="Presentation progress"><i id="bar"></i></div>
+    <span class="counter" id="counter">01 / 14</span>
+    <button type="button" id="fs" aria-label="Toggle fullscreen">⛶ Full</button>
+  </nav>
+</div>
+
+<script>
+  (function () {
+    var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+    var bar = document.getElementById('bar');
+    var counter = document.getElementById('counter');
+    var stage = document.getElementById('stage');
+    var deck = document.getElementById('deck');
+    var i = 0;
+
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+    function show(next) {
+      i = Math.max(0, Math.min(slides.length - 1, next));
+      slides.forEach(function (s, idx) { s.classList.toggle('is-active', idx === i); });
+      bar.style.width = ((i + 1) / slides.length * 100) + '%';
+      counter.textContent = pad(i + 1) + ' / ' + pad(slides.length);
+      // Keep the hash in sync so any slide can be linked or reloaded directly.
+      if (window.history.replaceState) { window.history.replaceState(null, '', '#' + (i + 1)); }
+    }
+
+    function slideFromHash() {
+      var n = parseInt(String(window.location.hash).replace('#', ''), 10);
+      return isNaN(n) ? 0 : n - 1;
+    }
+
+    document.getElementById('prev').addEventListener('click', function () { show(i - 1); });
+    document.getElementById('next').addEventListener('click', function () { show(i + 1); });
+
+    document.getElementById('fs').addEventListener('click', function () {
+      if (document.fullscreenElement) { document.exitFullscreen(); }
+      else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen(); }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      var k = e.key;
+      if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') { e.preventDefault(); show(i + 1); }
+      else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); show(i - 1); }
+      else if (k === 'Home') { e.preventDefault(); show(0); }
+      else if (k === 'End') { e.preventDefault(); show(slides.length - 1); }
+      else if (k === 'f' || k === 'F') {
+        if (document.fullscreenElement) { document.exitFullscreen(); }
+        else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen(); }
+      }
+    });
+
+    // Touch: swipe horizontally to move between slides.
+    var x0 = null;
+    stage.addEventListener('touchstart', function (e) { x0 = e.changedTouches[0].clientX; }, { passive: true });
+    stage.addEventListener('touchend', function (e) {
+      if (x0 === null) return;
+      var dx = e.changedTouches[0].clientX - x0;
+      if (Math.abs(dx) > 40) { show(dx < 0 ? i + 1 : i - 1); }
+      x0 = null;
+    }, { passive: true });
+
+    // The lock-on runs once on load, then the brackets stay put.
+    window.setTimeout(function () { deck.classList.remove('intro'); }, 900);
+
+    window.addEventListener('hashchange', function () { show(slideFromHash()); });
+
+    show(slideFromHash());
+    stage.focus();
+  })();
+</script>

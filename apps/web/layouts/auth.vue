@@ -7,7 +7,7 @@
           aria-hidden="true"
           >A</span
         >
-        <h1 class="text-xl font-bold tracking-tight">ANKOR</h1>
+        <h1 class="text-xl font-bold tracking-tight">Attendance System</h1>
         <p class="text-xs text-gray-500 dark:text-gray-400">Face Recognition Attendance System</p>
       </div>
       <slot />

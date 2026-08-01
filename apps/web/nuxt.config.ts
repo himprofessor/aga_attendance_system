@@ -16,9 +16,17 @@ export default defineNuxtConfig({
     },
   },
 
+  // Same-origin API proxy: lets the SPA use a relative apiBase (/api/v1) so a
+  // single public URL (tunnel/reverse-proxy) serves both app and API — keeps
+  // the refresh cookie first-party (it is SameSite=strict) and avoids CORS.
+  // Target overridable via NUXT_API_PROXY_TARGET.
+  routeRules: {
+    '/api/v1/**': { proxy: `${process.env.NUXT_API_PROXY_TARGET ?? 'http://localhost:3001'}/api/v1/**` },
+  },
+
   app: {
     head: {
-      title: 'ANKOR Attendance',
+      title: 'Attendance System',
       meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
     },
   },

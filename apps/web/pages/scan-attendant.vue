@@ -22,6 +22,8 @@ const courseId = ref('')
 const courseOptions = ref<SelectOption[]>([])
 const scanning = ref(false)
 const lastResult = ref<ScanResult | null>(null)
+// Set when the backend reports the course roster has no registered faces (otherwise invisible to the operator).
+const rosterWarning = ref('')
 const records = ref<AttendanceRecordRow[]>([])
 const recordsLoading = ref(false)
 
@@ -67,6 +69,7 @@ async function startScanning() {
   await camera.start()
   if (!camera.active.value) return
 
+  rosterWarning.value = ''
   scanning.value = true
   scheduleNextScan(500)
 }
@@ -107,6 +110,9 @@ async function runScan() {
     // Keep the last identification on screen; transient "no face" frames don't wipe it.
     if (result.outcome !== 'no_face') {
       lastResult.value = result
+      rosterWarning.value = ''
+    } else if (/registered face/i.test(result.message)) {
+      rosterWarning.value = result.message
     }
 
     if (result.outcome === 'marked_present' || result.outcome === 'marked_late') {
@@ -179,9 +185,16 @@ function formatTime(value: string | null): string {
           {{ camera.error.value }}
         </p>
 
-        <div class="mt-4 flex justify-center gap-2">
+        <p v-if="rosterWarning" class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+          {{ rosterWarning }} Register faces in Manage Users → student → Registered Faces.
+        </p>
+
+        <div class="mt-4 flex flex-col items-center gap-2">
           <UiBaseButton v-if="!scanning" :disabled="!courseId" @click="startScanning">Start Scanning</UiBaseButton>
           <UiBaseButton v-else variant="danger" @click="stopScanning">Stop Scanning</UiBaseButton>
+          <p v-if="!courseId" class="text-xs text-gray-500 dark:text-gray-400">
+            Select a course (top right) to enable scanning
+          </p>
         </div>
       </UiBaseCard>
 

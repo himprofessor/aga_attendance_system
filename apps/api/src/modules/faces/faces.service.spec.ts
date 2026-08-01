@@ -1,14 +1,18 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/types/auth-user.type';
 import { FacesRepository } from './faces.repository';
-import { FacesService } from './faces.service';
+import { FacesService, MAX_FACES_PER_STUDENT } from './faces.service';
 
 describe('FacesService', () => {
   const student: AuthUser = { id: 'student-1', username: 'vatey', role: Role.STUDENT };
   const otherStudent: AuthUser = { id: 'student-2', username: 'sovan', role: Role.STUDENT };
   const admin: AuthUser = { id: 'admin-1', username: 'admin', role: Role.ADMIN };
-  const file = { buffer: Buffer.from('fake'), mimetype: 'image/jpeg' } as Express.Multer.File;
+  // Starts with the JPEG magic bytes so it passes the sniffImageType() content check.
+  const file = {
+    buffer: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from('fake')]),
+    mimetype: 'image/jpeg',
+  } as Express.Multer.File;
 
   let facesRepo: jest.Mocked<FacesRepository>;
   let usersRepo: { findById: jest.Mock };
@@ -23,6 +27,7 @@ describe('FacesService', () => {
       findById: jest.fn(),
       delete: jest.fn(),
       countByStudent: jest.fn(),
+      findEmbeddingsByStudent: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<FacesRepository>;
 
     usersRepo = { findById: jest.fn() };
@@ -61,6 +66,35 @@ describe('FacesService', () => {
       expect(storage.save).toHaveBeenCalledWith(file.buffer, 'faces/student-1', 'jpg');
       expect(facesRepo.create).toHaveBeenCalledWith('student-1', 'faces/student-1/uuid.jpg', [0.1, 0.2]);
       expect(result.id).toBe('face-1');
+    });
+
+    it('skips a photo that is nearly identical to one already registered', async () => {
+      usersRepo.findById.mockResolvedValue({ id: 'student-1', role: Role.STUDENT });
+      facesRepo.findEmbeddingsByStudent.mockResolvedValue([[0.1, 0.2]]);
+      aiClient.registerFace.mockResolvedValue({ faceDetected: true, embedding: [0.1, 0.2], detScore: 0.95 });
+
+      await expect(service.registerFace('student-1', file)).rejects.toThrow(ConflictException);
+      expect(facesRepo.create).not.toHaveBeenCalled();
+      expect(storage.save).not.toHaveBeenCalled();
+    });
+
+    it('accepts a photo of the same person at a different angle', async () => {
+      usersRepo.findById.mockResolvedValue({ id: 'student-1', role: Role.STUDENT });
+      facesRepo.findEmbeddingsByStudent.mockResolvedValue([[1, 0]]);
+      aiClient.registerFace.mockResolvedValue({ faceDetected: true, embedding: [0.8, 0.6], detScore: 0.95 });
+      facesRepo.create.mockResolvedValue({ id: 'face-2', imageKey: 'k', createdAt: new Date() });
+
+      await expect(service.registerFace('student-1', file)).resolves.toMatchObject({ id: 'face-2' });
+    });
+
+    it('refuses to exceed the per-student face cap', async () => {
+      usersRepo.findById.mockResolvedValue({ id: 'student-1', role: Role.STUDENT });
+      facesRepo.findEmbeddingsByStudent.mockResolvedValue(
+        Array.from({ length: MAX_FACES_PER_STUDENT }, (_, i) => [i, 1]),
+      );
+
+      await expect(service.registerFace('student-1', file)).rejects.toThrow(ConflictException);
+      expect(aiClient.registerFace).not.toHaveBeenCalled();
     });
   });
 

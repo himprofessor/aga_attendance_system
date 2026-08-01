@@ -57,7 +57,7 @@ async function confirmDelete() {
               <th class="px-3 py-2">Room</th>
               <th class="px-3 py-2">Students</th>
               <th class="px-3 py-2">Courses</th>
-              <th v-if="auth.isAdmin" class="px-3 py-2 text-right">Action</th>
+              <th class="px-3 py-2 text-right">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -66,18 +66,31 @@ async function confirmDelete() {
               :key="c.id"
               class="border-b border-gray-100 last:border-0 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/50"
             >
-              <td class="px-3 py-2 font-medium">{{ c.name }}</td>
+              <td class="px-3 py-2 font-medium">
+                <NuxtLink :to="`/classes/${c.id}`" class="text-brand-blue hover:underline">{{ c.name }}</NuxtLink>
+              </td>
               <td class="px-3 py-2 tabular-nums text-brand-blue">{{ c.startTime }}</td>
               <td class="px-3 py-2 tabular-nums text-brand-blue">{{ c.endTime }}</td>
               <td class="px-3 py-2 text-gray-600 dark:text-gray-300">{{ c.roomText ?? '—' }}</td>
               <td class="px-3 py-2 tabular-nums">{{ c._count.students }}</td>
               <td class="px-3 py-2 tabular-nums">{{ c._count.courses }}</td>
-              <td v-if="auth.isAdmin" class="px-3 py-2 text-right">
+              <td class="px-3 py-2 text-right">
                 <div class="flex justify-end gap-1">
-                  <UiBaseButton variant="ghost" :aria-label="`Edit ${c.name}`" @click="navigateTo(`/classes/${c.id}`)">
-                    ✏️
+                  <UiBaseButton variant="ghost" :aria-label="`View ${c.name}`" @click="navigateTo(`/classes/${c.id}`)">
+                    👁️
                   </UiBaseButton>
-                  <UiBaseButton variant="ghost" :aria-label="`Delete ${c.name}`" @click="deleting = c">🗑️</UiBaseButton>
+                  <template v-if="auth.isAdmin">
+                    <UiBaseButton
+                      variant="ghost"
+                      :aria-label="`Edit ${c.name}`"
+                      @click="navigateTo(`/classes/${c.id}/edit`)"
+                    >
+                      ✏️
+                    </UiBaseButton>
+                    <UiBaseButton variant="ghost" :aria-label="`Delete ${c.name}`" @click="deleting = c">
+                      🗑️
+                    </UiBaseButton>
+                  </template>
                 </div>
               </td>
             </tr>

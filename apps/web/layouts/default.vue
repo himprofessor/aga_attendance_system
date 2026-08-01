@@ -24,7 +24,7 @@ async function onLogout() {
               aria-hidden="true"
               >A</span
             >
-            <span class="text-lg font-semibold tracking-tight">ANKOR</span>
+            <span class="text-lg font-semibold tracking-tight">Attendance System</span>
           </NuxtLink>
 
           <nav class="ml-6 hidden items-center gap-1 md:flex" aria-label="Main">

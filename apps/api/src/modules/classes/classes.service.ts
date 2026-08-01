@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PaginatedResult } from '../../common/dto/pagination-query.dto';
-import { ClassesRepository, ClassWithCounts } from './classes.repository';
+import { ClassAttendanceRecord, ClassesRepository, ClassStudent, ClassWithCounts } from './classes.repository';
 import { CreateClassDto } from './dto/create-class.dto';
+import { QueryClassAttendanceDto } from './dto/query-class-attendance.dto';
 import { QueryClassesDto } from './dto/query-classes.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
 
@@ -52,6 +53,41 @@ export class ClassesService {
       throw new NotFoundException('Class not found');
     }
     return found;
+  }
+
+  async findStudents(id: string): Promise<ClassStudent[]> {
+    await this.findOne(id);
+    return this.classesRepository.findStudents(id);
+  }
+
+  async findAttendanceHistory(
+    id: string,
+    query: QueryClassAttendanceDto,
+  ): Promise<PaginatedResult<ClassAttendanceRecord>> {
+    await this.findOne(id);
+
+    if (query.from && query.to && query.from > query.to) {
+      throw new BadRequestException('"to" date must not be earlier than "from" date');
+    }
+
+    const skip = (query.page - 1) * query.limit;
+    const { items, total } = await this.classesRepository.findAttendanceHistory({
+      classId: id,
+      skip,
+      take: query.limit,
+      from: query.from,
+      to: query.to,
+    });
+
+    return {
+      items,
+      meta: {
+        total,
+        page: query.page,
+        limit: query.limit,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
   }
 
   async update(id: string, dto: UpdateClassDto): Promise<ClassWithCounts> {

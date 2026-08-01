@@ -11,12 +11,14 @@ class Settings(BaseSettings):
 
     internal_token: str = "dev_internal_token_change_me"
 
-    # ArcFace cosine similarity: same person typically scores > 0.5-0.6 with
-    # buffalo_s, different people < 0.3. 0.45 is a conservative middle ground
-    # that favors rejecting uncertain matches (logged as "unknown") over
-    # false-accepting a proxy - tune per Phase 8 hardening once real usage
-    # data is available.
-    match_threshold: float = 0.45
+    # ArcFace cosine similarity. Measured on 35 real scan frames of 6 people
+    # captured through this system (classroom lighting, handheld webcam):
+    # same person scored 0.444-1.000 (median 0.714), different people
+    # 0.132-0.385. 0.42 sits inside that gap - it accepts every same-person
+    # pair observed while staying clear of the highest impostor score.
+    # Raise it if false accepts ever appear; a wrong student marked present is
+    # a worse failure than an unrecognised scan the operator can simply retry.
+    match_threshold: float = 0.42
 
     # buffalo_s is the small InsightFace model pack (~16MB): fast, CPU-only,
     # no GPU dependency. Swap to "buffalo_l" for higher accuracy at the cost

@@ -38,7 +38,11 @@ describe('AttendanceService', () => {
   let notifications: { notifyAdmins: jest.Mock };
   let config: { get: jest.Mock };
   let service: AttendanceService;
-  const file = { buffer: Buffer.from('fake-image'), mimetype: 'image/jpeg' } as Express.Multer.File;
+  // Starts with the JPEG magic bytes so it passes the sniffImageType() content check.
+  const file = {
+    buffer: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from('fake-image')]),
+    mimetype: 'image/jpeg',
+  } as Express.Multer.File;
 
   beforeEach(() => {
     repo = {
