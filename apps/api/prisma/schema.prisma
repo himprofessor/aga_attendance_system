@@ -1,0 +1,271 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  ADMIN
+  PROFESSOR
+  STUDENT
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum CourseStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  LEAVE
+}
+
+enum NotificationType {
+  UNKNOWN_FACE
+}
+
+// ---------------------------------------------------------------------------
+// Identity & Access
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String     @id @default(cuid())
+  username      String     @unique
+  email         String     @unique
+  passwordHash  String
+  firstName     String
+  lastName      String
+  dob           DateTime?
+  gender        Gender?
+  nationality   String?
+  school        String?
+  department    String?
+  province      String?
+  description   String?    @db.Text
+  role          Role
+  status        UserStatus @default(ACTIVE)
+  avatarUrl     String?
+
+  // Only meaningful when role = STUDENT: which Class (section/cohort) the student belongs to.
+  classId       String?
+  class         Class?     @relation("ClassStudents", fields: [classId], references: [id], onDelete: SetNull)
+
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  lastSeenAt    DateTime?
+
+  refreshTokens        RefreshToken[]
+  passwordResetTokens  PasswordResetToken[]
+  faceEmbeddings       FaceEmbedding[]      @relation("StudentFaceEmbeddings")
+  taughtCourses        Course[]             @relation("CourseTeacher")
+  attendanceRecords    AttendanceRecord[]   @relation("StudentAttendance")
+  notifications        Notification[]       @relation("UserNotifications")
+  auditLogsAsActor      AuditLog[]           @relation("AuditActor")
+
+  @@index([role])
+  @@index([classId])
+  @@map("users")
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Academic structure
+// ---------------------------------------------------------------------------
+
+/// A Class represents a section/cohort (e.g. "A01") with a recurring daily time slot.
+/// Room is stored as free text (see Phase 3 decision) rather than a separate table.
+model Class {
+  id         String    @id @default(cuid())
+  name       String    @unique
+  startTime  String    // stored as "HH:mm" (recurring daily slot, not a specific date)
+  endTime    String    // stored as "HH:mm"
+  roomText   String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  students   User[]    @relation("ClassStudents")
+  courses    Course[]  @relation("ClassCourses")
+
+  @@map("classes")
+}
+
+model Course {
+  id         String        @id @default(cuid())
+  name       String
+  status     CourseStatus  @default(ACTIVE)
+
+  classId    String
+  class      Class         @relation("ClassCourses", fields: [classId], references: [id], onDelete: Restrict)
+
+  teacherId  String?
+  teacher    User?         @relation("CourseTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  attendanceRecords  AttendanceRecord[]
+  unknownFaceLogs    UnknownFaceLog[]
+
+  @@index([classId])
+  @@index([teacherId])
+  @@index([status])
+  @@map("courses")
+}
+
+// ---------------------------------------------------------------------------
+// Face recognition data
+// ---------------------------------------------------------------------------
+
+/// One row per registered face image/embedding. A student may have several
+/// (different angles/lighting) to improve match accuracy.
+model FaceEmbedding {
+  id         String    @id @default(cuid())
+  studentId  String
+  student    User      @relation("StudentFaceEmbeddings", fields: [studentId], references: [id], onDelete: Cascade)
+
+  imageKey   String    // storage path/key of the reference image
+  embedding  Json      // float vector produced by the AI service
+
+  createdAt  DateTime  @default(now())
+
+  @@index([studentId])
+  @@map("face_embeddings")
+}
+
+// ---------------------------------------------------------------------------
+// Attendance
+// ---------------------------------------------------------------------------
+
+/// One row per (student, course, date). checkInAt/checkOutAt/status are
+/// computed by the attendance module per the grace-period + auto-checkout rules.
+model AttendanceRecord {
+  id          String            @id @default(cuid())
+
+  studentId   String
+  student     User              @relation("StudentAttendance", fields: [studentId], references: [id], onDelete: Restrict)
+
+  courseId    String
+  course      Course            @relation(fields: [courseId], references: [id], onDelete: Restrict)
+
+  date        DateTime          @db.Date
+  status      AttendanceStatus
+  checkInAt   DateTime?
+  checkOutAt  DateTime?
+
+  overriddenById  String?       // Admin who manually overrode this record, if any
+  overrideReason  String?       @db.Text
+
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([studentId, courseId, date])
+  @@index([courseId, date])
+  @@index([studentId])
+  @@map("attendance_records")
+}
+
+/// A recognized-but-unmatched face captured during a scan session.
+model UnknownFaceLog {
+  id          String    @id @default(cuid())
+
+  courseId    String
+  course      Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  imageKey    String
+  confidence  Float?    // best-match confidence even though below acceptance threshold
+  scannedAt   DateTime  @default(now())
+  resolved    Boolean   @default(false)
+
+  notifications  Notification[]
+
+  @@index([courseId])
+  @@index([scannedAt])
+  @@map("unknown_face_logs")
+}
+
+model Notification {
+  id                String            @id @default(cuid())
+
+  userId            String            // recipient (Admin)
+  user              User              @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+
+  type              NotificationType
+  message           String
+
+  unknownFaceLogId  String?
+  unknownFaceLog    UnknownFaceLog?   @relation(fields: [unknownFaceLogId], references: [id], onDelete: SetNull)
+
+  isRead            Boolean           @default(false)
+  createdAt         DateTime          @default(now())
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+// ---------------------------------------------------------------------------
+// Audit
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id          String    @id @default(cuid())
+
+  actorId     String
+  actor       User      @relation("AuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  action      String    // e.g. "ATTENDANCE_OVERRIDE", "USER_DEACTIVATED"
+  targetType  String    // e.g. "AttendanceRecord", "User"
+  targetId    String
+  metadata    Json?
+
+  createdAt   DateTime  @default(now())
+
+  @@index([actorId])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
+}

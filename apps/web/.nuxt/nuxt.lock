@@ -1,0 +1,9 @@
+{
+  "pid": 16220,
+  "startedAt": 1785562459284,
+  "command": "dev",
+  "cwd": "C:/Users/him.hey.PNC/Desktop/attendance system/apps/web",
+  "port": 3000,
+  "hostname": "::1",
+  "url": "http://[::1]:3000"
+}
